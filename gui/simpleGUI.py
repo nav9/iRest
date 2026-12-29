@@ -1,5 +1,6 @@
 import FreeSimpleGUI as simpleGUI
 from abc import ABC, abstractmethod
+from tkinter import TclError
 from diskOperations import fileAndFolderOperations
 from configuration import configHandler as config
 from operatingSystemFunctions import timeFunctions
@@ -42,11 +43,16 @@ class MainInterface:
                 self.layout.extend(receivedLayout) 
         #---create the window using all supplied layouts
         iconFile = self.__loadMainProgramIcon() 
-        self.window = simpleGUI.Window(config.WidgetConstants.WINDOW_TITLE, icon = iconFile, layout = self.layout)        
-        #---register the main window in all GUI layouts
-        for guiRef in self.backendGUIRefs:
-            guiRef.registerMainWindowReference(self.window)
-        event, values = self.window.read(timeout = self.WINDOW_WAIT_TIMEOUT_MILLISECOND) #this dummy read has to be there to be able to call minimize. Either this or the window needs to have finalize=True. https://stackoverflow.com/questions/71580321/run-code-after-the-window-has-been-initialized
+        try:
+            self.window = simpleGUI.Window(config.WidgetConstants.WINDOW_TITLE, icon = iconFile, layout = self.layout)
+            for guiRef in self.backendGUIRefs:
+                guiRef.registerMainWindowReference(self.window)
+            # FreeSimpleGUI opens the Tk window on the first read, before it can be minimized.
+            self.window.read(timeout = self.WINDOW_WAIT_TIMEOUT_MILLISECOND)
+        except TclError as error:
+            if not str(error).startswith(("no display name", "couldn't connect to display")):
+                raise
+            raise SystemExit("iRest needs a graphical display. Start it from a desktop session.") from None
         self.window.minimize()
     
     def runEventLoop(self):#this function should get called repeatedly from an external while loop
